@@ -38,7 +38,7 @@ declaration = SourceDeclaration(
         ExtractorDeclaration(
             extractor=CoursesExtractor,
             target_name="course",
-            target_help="Course UUID or chess.com URL",
+            target_help="Course UUID, slug, or chess.com/courses/train URL",
             help=_COURSES_HELP,
         ),
         ExtractorDeclaration(

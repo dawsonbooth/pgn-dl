@@ -45,10 +45,10 @@ fixed path. If a session expires, run `login` again.
 Then download by URL:
 
 ```sh
-uv run pgn-dl https://www.chess.com/courses/train/6445752b-f404-4d8f-9397-4fb03f690d8e
+uv run pgn-dl https://www.chess.com/courses/train/the-yaac-attack-stonewall-for-white-31827
 ```
 
-or with the source subcommand, passing a URL or a bare id:
+or with the source subcommand, passing a URL, a bare id, or a slug:
 
 ```sh
 uv run pgn-dl chesscom courses 6445752b-f404-4d8f-9397-4fb03f690d8e

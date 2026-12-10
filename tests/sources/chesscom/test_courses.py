@@ -12,17 +12,19 @@ from typing import Any
 import chess.pgn
 import pytest
 
-from pgn_dl.core.fetch import FetchError
+from pgn_dl.core.fetch import Blocked, FetchError, UnknownTarget
 from pgn_dl.core.models import Collection, GameItem
 from pgn_dl.core.pgn import game_to_pgn
 from pgn_dl.core.registry import resolve_key, resolve_url
-from pgn_dl.sources.chesscom.courses import CoursesExtractor, course_id_from
+from pgn_dl.sources.chesscom.courses import CoursesExtractor, parse_target
 from pgn_dl.sources.chesscom.parser import parse_lesson_tree
 
 FIX = Path(__file__).parents[2] / "fixtures" / "chesscom"
 
 COURSE_ID = "6445752b-f404-4d8f-9397-4fb03f690d8e"
 COURSE_URL = f"https://www.chess.com/courses/train/{COURSE_ID}"
+SLUG = "aman-hambleton-s-london-system-353577"
+SLUG_URL = f"https://www.chess.com/courses/train/{SLUG}"
 
 COLLECTION = Collection(
     source="chesscom",
@@ -79,9 +81,35 @@ def test_real_game_round_trips_via_python_chess() -> None:
     assert "Ne5" in child_sans[1:]  # the annotated alternative is a sibling
 
 
-def test_course_id_accepts_url_or_bare_uuid() -> None:
-    assert course_id_from(COURSE_ID) == COURSE_ID
-    assert course_id_from(COURSE_URL) == COURSE_ID
+def test_parse_target_reads_a_uuid_or_a_slug() -> None:
+    assert parse_target(COURSE_ID) == (COURSE_ID, "")
+    assert parse_target(COURSE_ID.upper()) == (COURSE_ID, "")
+    assert parse_target(COURSE_URL) == (COURSE_ID, "")
+    assert parse_target(SLUG) == ("", SLUG)
+    assert parse_target(SLUG.upper()) == ("", SLUG)
+    assert parse_target(SLUG_URL) == ("", SLUG)
+    # Share links carry a query and in-page links a fragment.
+    assert parse_target(f"{SLUG_URL}/?ref=share#lines") == ("", SLUG)
+    assert parse_target(f"{COURSE_URL}/variations/{REAL_GAME_ID}") == (COURSE_ID, "")
+    assert parse_target(f"{SLUG_URL}/variations/{REAL_GAME_ID}?move=1") == ("", SLUG)
+
+
+@pytest.mark.parametrize(
+    "target",
+    [
+        "",
+        # The courses home page and search results list courses; neither is one.
+        "https://www.chess.com/courses",
+        "https://www.chess.com/courses/all?search=Yaacov%20Norowitz",
+        # An opening course, and another site's train pages.
+        "https://www.chess.com/openings/courses/caro-kann-defense-396427",
+        f"https://example.com/courses/train/{COURSE_ID}",
+        f"https://example.com/courses/train/{SLUG}",
+    ],
+)
+def test_parse_target_refuses_a_target_that_names_no_course(target: str) -> None:
+    with pytest.raises(ValueError):
+        parse_target(target)
 
 
 class _FakeFetcher:
@@ -106,6 +134,10 @@ class _FakeFetcher:
             assert "authorization" not in headers
             return {"accessToken": "test-jwt"}
         assert headers["authorization"] == "Bearer test-jwt"
+        if url.endswith("GetCourseProductBySlug"):
+            if json["slug"] != SLUG:
+                raise FetchError(f"{url} failed: 404 (JSON body)", status=404)
+            return {"details": {"defaultMoveTrainerId": COURSE_ID}}
         if url.endswith("GetCourseLearningSession"):
             assert json["contextId"] == COURSE_ID
             return _load("learning_session.json")
@@ -113,6 +145,58 @@ class _FakeFetcher:
 
     async def get_text(self, url: str, *, headers: Mapping[str, str]) -> str:
         raise AssertionError("the courses extractor never issues GETs")
+
+
+async def test_discover_opens_the_course_the_slug_names() -> None:
+    fetcher = _FakeFetcher()
+    by_slug = await CoursesExtractor(SLUG_URL).discover(fetcher)
+
+    assert [url.rsplit("/", 1)[1] for url in fetcher.calls] == [
+        "AuthenticateForCoursesWithCookie",
+        "GetCourseProductBySlug",
+        "GetCourseLearningSession",
+    ]
+    for url in fetcher.calls:
+        assert url.startswith("https://www.chess.com/service/courses/rpc/")
+    assert by_slug == await CoursesExtractor(COURSE_URL).discover(_FakeFetcher())
+
+
+async def test_an_unknown_slug_fails_naming_the_slug() -> None:
+    with pytest.raises(UnknownTarget) as exc:
+        await CoursesExtractor("no-such-course-1").discover(_FakeFetcher())
+
+    assert exc.value.status == 404
+    assert "no-such-course-1" in str(exc.value)
+
+
+class _FetcherFailingTheLookup(_FakeFetcher):
+    def __init__(self, error: FetchError) -> None:
+        super().__init__()
+        self.error = error
+
+    async def post_json(
+        self, url: str, *, headers: Mapping[str, str], json: Any
+    ) -> Any:
+        if url.endswith("GetCourseProductBySlug"):
+            raise self.error
+        return await super().post_json(url, headers=headers, json=json)
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        Blocked("GetCourseProductBySlug failed: 429 (JSON body)", status=429),
+        FetchError("GetCourseProductBySlug failed: 500 (JSON body)", status=500),
+    ],
+)
+async def test_a_failed_lookup_is_not_read_as_an_unknown_slug(
+    error: FetchError,
+) -> None:
+    # Read as unknown, the run would end with no advice to re-run it.
+    with pytest.raises(FetchError) as exc:
+        await CoursesExtractor(SLUG).discover(_FetcherFailingTheLookup(error))
+
+    assert exc.value is error
 
 
 async def test_discover_builds_the_collection_from_the_course_outline() -> None:
@@ -449,3 +533,7 @@ def test_importing_sources_registers_the_extractor() -> None:
     got = resolve_url(COURSE_URL)
     assert isinstance(got, CoursesExtractor)
     assert got.course_id == COURSE_ID
+
+
+def test_a_train_url_with_a_slug_resolves_to_the_courses_extractor() -> None:
+    assert isinstance(resolve_url(SLUG_URL), CoursesExtractor)

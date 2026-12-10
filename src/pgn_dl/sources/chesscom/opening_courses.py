@@ -13,9 +13,8 @@ from __future__ import annotations
 
 import re
 
-from ...core.fetch import FetchError, UnknownTarget
 from .client import OPENING_COURSES, CoursesClient
-from .courses import Course, CoursesServiceExtractor
+from .courses import Course, CoursesServiceExtractor, course_by_slug
 
 # The URL prefix is optional so a bare slug works, but all or nothing: with the
 # host optional on its own, another site's /openings/courses/ would pass.
@@ -51,21 +50,12 @@ class OpeningCoursesExtractor(CoursesServiceExtractor):
         self.slug = slug_from(target)
 
     async def _course(self, client: CoursesClient) -> Course:
-        try:
-            details = (await client.get_product(self.slug))["details"]
-        except FetchError as exc:
-            if exc.status != 404:
-                raise
-            raise UnknownTarget(
-                f"chess.com has no opening course with the slug {self.slug!r}",
-                status=404,
-            ) from None
-        product = details.get("product") or {}
+        course_id, product = await course_by_slug(client, self.slug, "opening course")
         name = product.get("name") or ""
         colors = product.get("color") or []
         # No side to name when the course lists both, or none.
         side = _SIDES.get(colors[0]) if len(colors) == 1 else None
         return Course(
-            id=details["defaultMoveTrainerId"],
+            id=course_id,
             name=f"{name} ({side})" if name and side else "",
         )

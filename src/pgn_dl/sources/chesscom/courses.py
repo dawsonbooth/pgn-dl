@@ -6,12 +6,12 @@ import re
 from abc import abstractmethod
 from collections import Counter
 from dataclasses import dataclass, field
-from typing import ClassVar, NamedTuple
+from typing import Any, ClassVar, NamedTuple
 
 import chess
 
 from ...core.extractor import Extractor
-from ...core.fetch import Fetcher
+from ...core.fetch import Fetcher, FetchError, UnknownTarget
 from ...core.models import Collection, GameItem, ItemRef
 from ...core.paths import slugify
 from .client import COURSES, CoursesClient, Service
@@ -21,13 +21,42 @@ _UUID_RE = re.compile(
     r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.IGNORECASE
 )
 
+# The URL prefix is optional so a bare UUID or slug works, but all or nothing:
+# with the host optional on its own, another site's /courses/train/ would pass.
+_TARGET_RE = re.compile(
+    r"^(?:https?://(?:www\.)?chess\.com/courses/train/)?"
+    r"(?P<course>[a-z0-9]+(?:-[a-z0-9]+)*)(?:/variations/[^/]+)?/?$",
+    re.IGNORECASE,
+)
 
-def course_id_from(s: str) -> str:
-    """Accept a bare UUID or any chess.com/courses URL containing one."""
-    m = _UUID_RE.search(s)
-    if not m:
-        raise ValueError(f"could not find a course UUID in {s!r}")
-    return m.group(0).lower()
+
+def parse_target(target: str) -> tuple[str, str]:
+    """The course's UUID or slug, as ``(id, "")`` or ``("", slug)``."""
+    # Share links carry a ?query and in-page links a #fragment; neither
+    # addresses the course, and the pattern is end-anchored.
+    cleaned = target.strip().split("#", 1)[0].split("?", 1)[0]
+    m = _TARGET_RE.match(cleaned)
+    if m is None:
+        raise ValueError(f"could not read a course UUID or slug from {target!r}")
+    course = m.group("course").lower()
+    if _UUID_RE.fullmatch(course):
+        return course, ""
+    return "", course
+
+
+async def course_by_slug(
+    client: CoursesClient, slug: str, noun: str
+) -> tuple[str, dict[str, Any]]:
+    """The id of the course a slug names, and the course's product."""
+    try:
+        details = (await client.get_product(slug))["details"]
+    except FetchError as exc:
+        if exc.status != 404:
+            raise
+        raise UnknownTarget(
+            f"chess.com has no {noun} with the slug {slug!r}", status=404
+        ) from None
+    return details["defaultMoveTrainerId"], details.get("product") or {}
 
 
 @dataclass
@@ -123,7 +152,7 @@ class CoursesServiceExtractor(Extractor[_Context]):
 
 
 class CoursesExtractor(CoursesServiceExtractor):
-    """A chess.com Course, by the UUID in its URL."""
+    """A chess.com Course, by the UUID or slug in its URL."""
 
     key = "chesscom:courses"
     url_patterns = (re.compile(r"^https?://(www\.)?chess\.com/courses/"),)
@@ -131,7 +160,10 @@ class CoursesExtractor(CoursesServiceExtractor):
 
     def __init__(self, target: str) -> None:
         super().__init__()
-        self.course_id = course_id_from(target)
+        self.course_id, self.slug = parse_target(target)
 
     async def _course(self, client: CoursesClient) -> Course:
-        return Course(id=self.course_id)
+        if self.course_id:
+            return Course(id=self.course_id)
+        course_id, _ = await course_by_slug(client, self.slug, "course")
+        return Course(id=course_id)
