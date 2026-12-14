@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 
 from pgn_dl.core.fetch import FetchError
-from pgn_dl.sources.lichess.script import (
+from pgn_dl.javascript import (
     Arrow,
     Call,
     Mapped,

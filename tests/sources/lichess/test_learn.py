@@ -20,6 +20,7 @@ from pgn_dl.core import registry
 from pgn_dl.core.extractor import WholeSection
 from pgn_dl.core.fetch import FetchError, UnknownTarget
 from pgn_dl.core.models import Collection
+from pgn_dl.javascript import ScriptError
 from pgn_dl.sources.lichess.client import Client
 from pgn_dl.sources.lichess.learn import (
     Category,
@@ -37,7 +38,6 @@ from pgn_dl.sources.lichess.learn import (
     stage_from,
     stage_pgn,
 )
-from pgn_dl.sources.lichess.script import ScriptError
 
 from .conftest import ASSETS, ROOT, USER_AGENT, FakeFetcher, games
 

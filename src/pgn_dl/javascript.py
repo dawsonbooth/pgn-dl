@@ -1,6 +1,8 @@
-"""Reading data out of minified JavaScript: the literals Learn's levels are.
+"""Reading data out of minified JavaScript.
 
-Learn's stages are object literals in one of the Learn page's modules, such as
+Some sites compile their content into their scripts instead of serving it as
+data. Lichess Learn's stages, for one, are object literals in one of the Learn
+page's modules, such as
 
     {key:"bishop",title:i18n.learn.theBishop,...,levels:[{goal:i18n.learn.
     grabAllTheStars,fen:"8/8/8/8/8/5B2/8/8 w - -",apples:"d5 g8",nbMoves:2,
@@ -13,7 +15,8 @@ body, and an array's ``.map(...)``. A value under a key the caller has no use
 for (a level's ``success`` test, say) is skipped over by its brackets rather
 than read, so the code in those values never has to be understood. One the
 caller does need that is anything else fails, naming where: guessing at it
-would put wrong positions in files a later run treats as done.
+would put wrong positions in files a later run treats as done. It is not in
+``core`` because only the sources that read a site's scripts use it.
 """
 
 from __future__ import annotations
@@ -22,7 +25,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-from ...core.fetch import FetchError
+from .core.fetch import FetchError
 
 
 class ScriptError(FetchError):

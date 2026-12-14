@@ -6,7 +6,8 @@ stars!"), sometimes hint arrows, and for some levels the moves they script.
 It is a client-side app, so none of it is served as data: the stages are
 object literals in one of the Learn page's JavaScript modules and the text is
 in its strings file, both on Lichess's asset host, where ``manifest.json``
-names the current file of every module (see ``script.py`` for the reading).
+names the current file of every module (see ``javascript.py`` for the
+reading).
 
 Each stage is one file with a game per level, in a directory per category:
 
@@ -37,9 +38,9 @@ from ...core.fetch import Fetcher, FetchError, UnknownTarget
 from ...core.models import Arrow, Collection, GameItem, Highlight, ItemRef, MoveNode
 from ...core.paths import slugify
 from ...core.pgn import game_to_pgn
+from ...javascript import Arrow as ArrowFn
+from ...javascript import Call, Mapped, Name, Obj, Reader, ScriptError, Spread
 from .client import ASSETS, SITE, Client
-from .script import Arrow as ArrowFn
-from .script import Call, Mapped, Name, Obj, Reader, ScriptError, Spread
 
 MANIFEST_URL = f"{ASSETS}/manifest.json"
 COLLECTION_NAME = "Chess basics"
