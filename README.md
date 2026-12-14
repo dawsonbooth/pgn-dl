@@ -10,6 +10,7 @@ Supported sources:
 - chess.com courses, opening courses, and lessons
 - chessendings.com theory, strategy, challenges, and guides
 - chessreps.com opening courses
+- chesstyle.net curriculum, opening courses, and concepts
 - lichess.org learn, practice, studies, and opening pages
 - noctie.ai themes and opening books
 
@@ -27,7 +28,7 @@ uv run playwright install chrome   # skip if Chrome is already installed
 
 ## Usage
 
-Sign in once per source:
+Sign in once per source that needs it:
 
 ```sh
 uv run pgn-dl login chesscom
@@ -57,6 +58,7 @@ uv run pgn-dl chessable courses 25098
 uv run pgn-dl chessreps courses alapin-sicilian-repertoire-ilg8hms
 uv run pgn-dl aimchess explore https://aimchess.com/explore/1
 uv run pgn-dl chessendings theory lucena-position
+uv run pgn-dl chesstyle curriculum knight-forks
 uv run pgn-dl lichess practice BJy6fEDf
 uv run pgn-dl lichess studies https://lichess.org/study/fE4k21MW
 uv run pgn-dl lichess openings https://lichess.org/opening/London_System
@@ -85,8 +87,8 @@ Options:
 Only chess.com and Lichess's opening pages need a browser for downloads (their
 pages are served only to one). chess.com's runs headless on the saved session.
 Lichess's opens a Chrome window, signed out, that stays open until the run
-ends. The other sources use a browser just for `login` and download over plain
-HTTPS.
+ends. The other sources use a browser only for `login` (chesstyle.net needs
+none) and download over plain HTTPS.
 
 ## Output
 

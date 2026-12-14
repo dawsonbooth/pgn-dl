@@ -1,6 +1,15 @@
 """Importing this package registers every built-in source."""
 
-from . import aimchess, chessable, chesscom, chessendings, chessreps, lichess, noctie
+from . import (
+    aimchess,
+    chessable,
+    chesscom,
+    chessendings,
+    chessreps,
+    chesstyle,
+    lichess,
+    noctie,
+)
 
 __all__ = [
     "aimchess",
@@ -8,6 +17,7 @@ __all__ = [
     "chesscom",
     "chessendings",
     "chessreps",
+    "chesstyle",
     "lichess",
     "noctie",
 ]
