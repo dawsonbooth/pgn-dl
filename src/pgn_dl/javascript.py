@@ -8,10 +8,12 @@ page's modules, such as
     grabAllTheStars,fen:"8/8/8/8/8/5B2/8/8 w - -",apples:"d5 g8",nbMoves:2,
     shapes:[n("f3d5"),n("d5g8")]},...].map(t),complete:...}
 
-This reads that much JavaScript and no more: strings, numbers, ``!0`` and
-``!1``, arrays, objects with spreads, names and member chains such as
-``i18n.learn.theBishop``, calls, arrow functions with one expression for a
-body, and an array's ``.map(...)``. A value under a key the caller has no use
+This reads that much JavaScript and no more: strings and template literals,
+numbers, ``!0`` and ``!1``, arrays and objects with spreads, names and member
+chains such as ``i18n.learn.theBishop``, calls anywhere along them as in
+``s.split(" ").slice(0,4)``, arrow functions with default parameters and one
+expression for a body, and an array's ``.map(...)``. A template literal with
+substitutions is kept as written. A value under a key the caller has no use
 for (a level's ``success`` test, say) is skipped over by its brackets rather
 than read, so the code in those values never has to be understood. One the
 caller does need that is anything else fails, naming where: guessing at it
@@ -22,7 +24,7 @@ would put wrong positions in files a later run treats as done. It is not in
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from .core.fetch import FetchError
@@ -41,8 +43,16 @@ class Name:
 
 @dataclass(frozen=True)
 class Call:
-    callee: Name
+    callee: Name | Member
     args: tuple[Any, ...]
+
+
+@dataclass(frozen=True)
+class Member:
+    """A property of a value other than a name, e.g. ``f(x).y``."""
+
+    value: Any
+    name: str
 
 
 @dataclass(frozen=True)
@@ -54,6 +64,7 @@ class Spread:
 class Arrow:
     params: tuple[str, ...]
     body: Any
+    defaults: dict[str, Any] = field(default_factory=dict)  # by parameter
 
 
 @dataclass(frozen=True)
@@ -62,6 +73,13 @@ class Mapped:
 
     array: list[Any]
     fn: Any  # a Name or an Arrow
+
+
+@dataclass(frozen=True)
+class Template:
+    """A template literal with substitutions, as written."""
+
+    text: str
 
 
 @dataclass(frozen=True)
@@ -87,13 +105,15 @@ class Obj:
 
 
 _NAME = re.compile(r"[A-Za-z_$][\w$]*")
-_ARROW_PARAMS = re.compile(r"\(((?:[A-Za-z_$][\w$]*(?:,[A-Za-z_$][\w$]*)*)?)\)=>")
+_INDEX = re.compile(r"\d+")
 _NUMBER = re.compile(r"-?\d+(?:\.\d+)?(?:e[+-]?\d+)?")
 _ESCAPE = re.compile(
     r"\\(u\{[0-9a-fA-F]+\}|u[0-9a-fA-F]{4}|x[0-9a-fA-F]{2}|.)", re.DOTALL
 )
 _ESCAPES = {"n": "\n", "r": "\r", "t": "\t", "b": "\b", "f": "\f", "v": "\v", "0": "\0"}
 _OPENERS = {"(": ")", "[": "]", "{": "}"}
+#: An escape or a substitution's opening in a template literal's body.
+_TEMPLATE_PART = re.compile(r"\\.|\$\{", re.DOTALL)
 
 
 def _unescape(m: re.Match[str]) -> str:
@@ -132,6 +152,8 @@ class Reader:
         ch = text[pos]
         if ch in "\"'":
             return self._string()
+        if ch == "`":
+            return self._template()
         if ch == "[":
             items = self._list("]", keep)
             if self.peek(".map("):
@@ -161,9 +183,15 @@ class Reader:
                 path.append(n.group())
                 self.pos = n.end()
             name = Name(tuple(path))
-            if self.peek("("):
-                return Call(name, tuple(self._list(")", keep)))
-            return name
+            if not self.peek("("):
+                return name
+            value: Any = Call(name, tuple(self._list(")", keep)))
+            while self.peek(".") and (n := _NAME.match(text, self.pos + 1)):
+                self.pos = n.end()
+                value = Member(value, n.group())
+                if self.peek("("):
+                    value = Call(value, tuple(self._list(")", keep)))
+            return value
         raise self.fail("unreadable value")
 
     def entries(self, keep: frozenset[str] | None = None) -> Obj:
@@ -204,7 +232,7 @@ class Reader:
                     break
                 if closing.pop() != ch:
                     raise self.fail("unbalanced brackets")
-            elif ch == "," and not closing:
+            elif ch in ",;" and not closing:
                 break
             pos += 1
         if closing:
@@ -212,10 +240,22 @@ class Reader:
         self.pos = pos
         return Skipped(text[start:pos])
 
+    def skip_bracketed(self) -> None:
+        """Pass over the brackets that open at the cursor and what is between them."""
+        closer = _OPENERS.get(self.text[self.pos : self.pos + 1])
+        if closer is None:
+            raise self.fail("expected a bracket")
+        self.pos += 1
+        self.skip()
+        while self.peek(",") or self.peek(";"):
+            self.pos += 1
+            self.skip()
+        self.take(closer)
+
     def _key(self) -> str:
         if self.text[self.pos] in "\"'":
             return self._string()
-        m = _NAME.match(self.text, self.pos)
+        m = _NAME.match(self.text, self.pos) or _INDEX.match(self.text, self.pos)
         if m is None:
             raise self.fail("unreadable key")
         self.pos = m.end()
@@ -223,9 +263,13 @@ class Reader:
 
     def _list(self, end: str, keep: frozenset[str] | None) -> list[Any]:
         self.pos += 1  # past the opening bracket
-        items = []
+        items: list[Any] = []
         while not self.peek(end):
-            items.append(self.value(keep))
+            if self.peek("..."):
+                self.take("...")
+                items.append(Spread(self.value(keep)))
+            else:
+                items.append(self.value(keep))
             if not self.peek(","):
                 break
             self.take(",")
@@ -234,21 +278,43 @@ class Reader:
 
     def _parenthesized(self, keep: frozenset[str] | None) -> Any:
         """An arrow's parameters, or a value in parentheses."""
-        m = _ARROW_PARAMS.match(self.text, self.pos)
-        if m is not None:
-            self.pos = m.end()
-            params = tuple(p for p in m.group(1).split(",") if p)
-            return Arrow(params, self.value(keep))
+        after = Reader(self.text, self.pos)
+        after.skip_bracketed()
         self.take("(")
-        inner = self.value(keep)
-        self.take(")")
-        return inner
+        if not after.peek("=>"):
+            value = self.value(keep)
+            self.take(")")
+            return value
+        params, defaults = [], {}
+        while not self.peek(")"):
+            m = _NAME.match(self.text, self.pos)
+            if m is None:
+                raise self.fail("unreadable parameter")
+            self.pos = m.end()
+            params.append(m.group())
+            if self.peek("="):
+                self.take("=")
+                defaults[m.group()] = self.value(keep)
+            if not self.peek(","):
+                break
+            self.take(",")
+        self.take(")=>")
+        return Arrow(tuple(params), self.value(keep), defaults)
 
     def _string(self) -> str:
         start = self.pos
         end = self._string_end(start)
         self.pos = end
         return _ESCAPE.sub(_unescape, self.text[start + 1 : end - 1])
+
+    def _template(self) -> str | Template:
+        start = self.pos
+        end = self._string_end(start)
+        self.pos = end
+        body = self.text[start + 1 : end - 1]
+        if any(m.group() == "${" for m in _TEMPLATE_PART.finditer(body)):
+            return Template(self.text[start:end])
+        return _ESCAPE.sub(_unescape, body)
 
     def _string_end(self, pos: int) -> int:
         """The offset just past the string literal starting at ``pos``."""

@@ -11,12 +11,14 @@ from pgn_dl.javascript import (
     Arrow,
     Call,
     Mapped,
+    Member,
     Name,
     Obj,
     Reader,
     ScriptError,
     Skipped,
     Spread,
+    Template,
 )
 
 
@@ -68,9 +70,24 @@ def test_numbers_and_booleans(literal: str, expected: object) -> None:
     assert type(value) is type(expected)
 
 
+@pytest.mark.parametrize(
+    ("literal", "expected"),
+    [
+        ("`plain`", "plain"),
+        ("`two\nlines`", "two\nlines"),
+        (r"`it\'s \`quoted\``", "it's `quoted`"),
+        (r"`costs \${x}`", "costs ${x}"),  # an escaped "${" substitutes nothing
+        ("`a${b}c`", Template("`a${b}c`")),
+    ],
+)
+def test_template_literals(literal: str, expected: object) -> None:
+    assert read(literal) == expected
+
+
 def test_arrays() -> None:
     assert read("[]") == []
     assert read('[1,"a",!0,[2,[]]]') == [1, "a", True, [2, []]]
+    assert read("[...S,1]") == [Spread(Name(("S",))), 1]
 
 
 def test_names_and_member_chains() -> None:
@@ -84,6 +101,16 @@ def test_calls() -> None:
     assert read('n("c5d6","red")') == Call(Name(("n",)), ("c5d6", "red"))
     assert read("Ie()") == Call(Name(("Ie",)), ())
     assert read("a.b(x,1)") == Call(Name(("a", "b")), (Name(("x",)), 1))
+    assert read("s.push(...p)") == Call(Name(("s", "push")), (Spread(Name(("p",))),))
+
+
+def test_calls_on_a_call_s_result() -> None:
+    split = Call(Name(("O", "split")), (" ",))
+    sliced = Call(Member(split, "slice"), (0, 16))
+    assert read('O.split(" ").slice(0,16).join(" ")') == Call(
+        Member(sliced, "join"), (" ",)
+    )
+    assert read("f(x).y") == Member(Call(Name(("f",)), (Name(("x",)),)), "y")
 
 
 def test_arrow_functions() -> None:
@@ -92,6 +119,14 @@ def test_arrow_functions() -> None:
         ("e", "a"), Call(Name(("t",)), (Name(("e",)), Name(("a",))))
     )
     assert read("()=>({nbMoves:2})") == Arrow((), Obj((("nbMoves", 2),)))
+
+
+def test_arrow_functions_with_default_parameters() -> None:
+    assert read("(o,s=l,h=[],p=4)=>({title:o})") == Arrow(
+        ("o", "s", "h", "p"),
+        Obj((("title", Name(("o",))),)),
+        {"s": Name(("l",)), "h": [], "p": 4},
+    )
 
 
 def test_a_parenthesized_value_is_the_value() -> None:
@@ -118,6 +153,12 @@ def test_objects_keep_their_entries_and_spreads_in_order() -> None:
         Spread(Name(("e",))),
     ]
     assert read("{}") == Obj(())
+
+
+def test_object_keys_may_be_numbers() -> None:
+    assert read('{4:{move:"Bc4"},10:1}') == Obj(
+        (("4", Obj((("move", "Bc4"),))), ("10", 1))
+    )
 
 
 def test_an_object_s_fields_let_a_later_key_win_as_in_javascript() -> None:
@@ -196,6 +237,20 @@ def test_without_keep_every_value_is_read() -> None:
     }
 
 
+def test_a_skip_ends_at_a_statement_s_end() -> None:
+    reader = Reader("new j().fen();function i(o,s){}")
+    assert reader.skip() == Skipped("new j().fen()")
+    assert reader.peek(";")
+
+
+def test_a_bracketed_skip_ends_past_the_closing_bracket() -> None:
+    reader = Reader("(o,s=l){const r=new j(s);return r.fen()}i(1)")
+    reader.skip_bracketed()
+    assert reader.peek("{")
+    reader.skip_bracketed()
+    assert reader.peek("i(1)")
+
+
 def test_a_reader_stops_after_the_value_it_was_asked_for() -> None:
     reader = Reader('he={key:"bishop"},q=he;', 3)
     assert reader.value() == Obj((("key", "bishop"),))
@@ -212,7 +267,8 @@ def test_a_reader_stops_after_the_value_it_was_asked_for() -> None:
         ("[1,", "unexpected end of script at offset 3"),
         ('"never closed', "unterminated string at offset 0"),
         ("@", "unreadable value at offset 0"),
-        ("{1:2}", "unreadable key at offset 1"),
+        ("{[k]:2}", "unreadable key at offset 1"),
+        ("({id:o})=>o", "unreadable parameter at offset 1"),
         ("{a:1;b:2}", r"expected '\}' at offset 4"),
         ("[1 2]", r"expected '\]' at offset 2"),
     ],
@@ -236,6 +292,18 @@ def test_what_cannot_be_read_fails_naming_the_offset(text: str, message: str) ->
 def test_a_value_that_cannot_be_skipped_fails(text: str, message: str) -> None:
     with pytest.raises(ScriptError, match=message):
         Reader(text).value(frozenset())
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        ("i(1)", "expected a bracket at offset 0"),
+        ("(a]", r"expected '\)' at offset 2"),
+    ],
+)
+def test_brackets_that_cannot_be_skipped_fail(text: str, message: str) -> None:
+    with pytest.raises(ScriptError, match=message):
+        Reader(text).skip_bracketed()
 
 
 def test_a_script_error_is_a_fetch_error_the_runner_reports() -> None:

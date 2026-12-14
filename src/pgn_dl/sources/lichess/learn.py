@@ -342,8 +342,9 @@ class _Module:
         )
 
     def _shape(self, value: Any, what: str) -> Shape:
-        if isinstance(value, Call) and len(value.callee.path) == 1:
-            helper = value.callee.path[0]
+        callee = value.callee if isinstance(value, Call) else None
+        if isinstance(callee, Name) and len(callee.path) == 1:
+            helper = callee.path[0]
             args = list(value.args)
             if helper in (self.arrow[0], self.circle[0]) and 1 <= len(args) <= 2:
                 arrow = helper == self.arrow[0]
