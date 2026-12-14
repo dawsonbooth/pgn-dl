@@ -9,9 +9,10 @@ page's modules, such as
     shapes:[n("f3d5"),n("d5g8")]},...].map(t),complete:...}
 
 This reads that much JavaScript and no more: strings and template literals,
-numbers, ``!0`` and ``!1``, arrays and objects with spreads, names and member
-chains such as ``i18n.learn.theBishop``, calls anywhere along them as in
-``s.split(" ").slice(0,4)``, arrow functions with default parameters and one
+numbers, ``!0``, ``!1`` and ``void 0``, arrays and objects with spreads, names
+and member chains such as ``i18n.learn.theBishop``, calls anywhere along them
+or after a string or template literal, as in ``s.split(" ").slice(0,4)`` and
+``"e4 e5".split(" ")``, arrow functions with default parameters and one
 expression for a body, and an array's ``.map(...)``. A template literal with
 substitutions is kept as written. A value under a key the caller has no use
 for (a level's ``success`` test, say) is skipped over by its brackets rather
@@ -104,9 +105,13 @@ class Obj:
         return {e[0]: e[1] for e in self.entries if not isinstance(e, Spread)}
 
 
-_NAME = re.compile(r"[A-Za-z_$][\w$]*")
+#: A letter of any writing system, ``_`` or ``$``, then anything up to
+#: whitespace or other ASCII punctuation: names in some writing systems contain
+#: marks that are not letters, such as Devanagari's vowel signs.
+_NAME = re.compile(r"(?:[^\W\d]|\$)[^\s!-#%-/:-@\[-^`{-~]*")
 _INDEX = re.compile(r"\d+")
-_NUMBER = re.compile(r"-?\d+(?:\.\d+)?(?:e[+-]?\d+)?")
+_NUMBER = re.compile(r"-?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?")
+_VOID = re.compile(r"void 0(?![\w$])")
 _ESCAPE = re.compile(
     r"\\(u\{[0-9a-fA-F]+\}|u[0-9a-fA-F]{4}|x[0-9a-fA-F]{2}|.)", re.DOTALL
 )
@@ -151,9 +156,9 @@ class Reader:
             raise self.fail("unexpected end of script")
         ch = text[pos]
         if ch in "\"'":
-            return self._string()
+            return self._calls(self._string(), keep)
         if ch == "`":
-            return self._template()
+            return self._calls(self._template(), keep)
         if ch == "[":
             items = self._list("]", keep)
             if self.peek(".map("):
@@ -169,6 +174,9 @@ class Reader:
             return text[pos + 1] == "0"
         if ch == "(":
             return self._parenthesized(keep)
+        if m := _VOID.match(text, pos):
+            self.pos = m.end()
+            return None
         if m := _NUMBER.match(text, pos):
             self.pos = m.end()
             number = m.group()
@@ -185,14 +193,17 @@ class Reader:
             name = Name(tuple(path))
             if not self.peek("("):
                 return name
-            value: Any = Call(name, tuple(self._list(")", keep)))
-            while self.peek(".") and (n := _NAME.match(text, self.pos + 1)):
-                self.pos = n.end()
-                value = Member(value, n.group())
-                if self.peek("("):
-                    value = Call(value, tuple(self._list(")", keep)))
-            return value
+            return self._calls(Call(name, tuple(self._list(")", keep))), keep)
         raise self.fail("unreadable value")
+
+    def _calls(self, value: Any, keep: frozenset[str] | None) -> Any:
+        """``value`` with the properties and calls written after it."""
+        while self.peek(".") and (n := _NAME.match(self.text, self.pos + 1)):
+            self.pos = n.end()
+            value = Member(value, n.group())
+            if self.peek("("):
+                value = Call(value, tuple(self._list(")", keep)))
+        return value
 
     def entries(self, keep: frozenset[str] | None = None) -> Obj:
         """An object literal. Values under keys outside ``keep`` are skipped."""

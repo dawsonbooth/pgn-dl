@@ -60,6 +60,8 @@ def test_strings(literal: str, expected: str) -> None:
         ("1.5", 1.5),
         ("2e3", 2000.0),
         ("1e-3", 0.001),
+        (".3", 0.3),
+        ("-.5", -0.5),
         ("!0", True),
         ("!1", False),
     ],
@@ -84,6 +86,11 @@ def test_template_literals(literal: str, expected: object) -> None:
     assert read(literal) == expected
 
 
+def test_void_0_is_undefined() -> None:
+    assert read("void 0") is None
+    assert read("{a:void 0}") == Obj((("a", None),))
+
+
 def test_arrays() -> None:
     assert read("[]") == []
     assert read('[1,"a",!0,[2,[]]]') == [1, "a", True, [2, []]]
@@ -94,6 +101,7 @@ def test_names_and_member_chains() -> None:
     assert read("he") == Name(("he",))
     assert read("$e_1") == Name(("$e_1",))
     assert read("i18n.learn.theBishop") == Name(("i18n", "learn", "theBishop"))
+    assert read("Çalış") == Name(("Çalış",))
 
 
 def test_calls() -> None:
@@ -111,6 +119,13 @@ def test_calls_on_a_call_s_result() -> None:
         Member(sliced, "join"), (" ",)
     )
     assert read("f(x).y") == Member(Call(Name(("f",)), (Name(("x",)),)), "y")
+
+
+def test_calls_on_a_string_literal() -> None:
+    assert read("`e4.c5`.split(`.`)") == Call(Member("e4.c5", "split"), (".",))
+    assert read('"a b".split(" ").slice(1)') == Call(
+        Member(Call(Member("a b", "split"), (" ",)), "slice"), (1,)
+    )
 
 
 def test_arrow_functions() -> None:
@@ -158,6 +173,16 @@ def test_objects_keep_their_entries_and_spreads_in_order() -> None:
 def test_object_keys_may_be_numbers() -> None:
     assert read('{4:{move:"Bc4"},10:1}') == Obj(
         (("4", Obj((("move", "Bc4"),))), ("10", 1))
+    )
+
+
+def test_object_keys_may_be_names_beyond_ascii() -> None:
+    assert read("{Çalış:Gt,İleri:`Advanced`}") == Obj(
+        (("Çalış", Name(("Gt",))), ("İleri", "Advanced"))
+    )
+    # Devanagari's vowel signs are combining marks, which a name may contain.
+    assert read("{हिन्दी:_n,中文:vn}") == Obj(
+        (("हिन्दी", Name(("_n",))), ("中文", Name(("vn",))))
     )
 
 
