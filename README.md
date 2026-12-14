@@ -13,6 +13,8 @@ Supported sources:
 - chesstyle.net curriculum, opening courses, and concepts
 - lichess.org learn, practice, studies, and opening pages
 - noctie.ai themes and opening books
+- zetachess.com library lessons, brilliant-move puzzles from masters' games,
+  principle lessons, the principles and traps dictionaries, and narrated games
 
 pgn-dl only downloads content your account already has access to. It does not
 bypass paywalls.
@@ -62,6 +64,14 @@ uv run pgn-dl chesstyle curriculum knight-forks
 uv run pgn-dl lichess practice BJy6fEDf
 uv run pgn-dl lichess studies https://lichess.org/study/fE4k21MW
 uv run pgn-dl lichess openings https://lichess.org/opening/London_System
+```
+
+ZetaChess's addresses never say what a page shows, so its commands take an
+item's id or its English name as the app displays it, never a URL:
+
+```sh
+uv run pgn-dl zetachess endgame lucena
+uv run pgn-dl zetachess traps "The Fried Liver Attack"
 ```
 
 A run downloads a whole course or study, but only one item of a section such

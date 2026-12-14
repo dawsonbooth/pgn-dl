@@ -9,6 +9,7 @@ from . import (
     chesstyle,
     lichess,
     noctie,
+    zetachess,
 )
 
 __all__ = [
@@ -20,4 +21,5 @@ __all__ = [
     "chesstyle",
     "lichess",
     "noctie",
+    "zetachess",
 ]

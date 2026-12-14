@@ -209,6 +209,7 @@ def test_the_root_app_mounts_the_registered_sources_in_order() -> None:
         "chesstyle",
         "lichess",
         "noctie",
+        "zetachess",
     ]
 
 
