@@ -27,8 +27,7 @@ with the coach's notes and tips.
 """
 
 _CONCEPTS_HELP = """
-Download a concept from Chesstyle's concept reference into PGN files. No login
-needed.
+Download a Chesstyle concept into PGN files. No login needed.
 
 Give the concept's URL or slug. Each concept is one file, numbered in the
 site's order: a game of its board with the concept page's text, then a game for
