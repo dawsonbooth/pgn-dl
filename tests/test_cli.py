@@ -184,6 +184,7 @@ def test_every_source_registers_its_declaration() -> None:
         chessendings,
         chessreps,
         chesstyle,
+        ignitechess,
         lichess,
         noctie,
     )
@@ -193,6 +194,7 @@ def test_every_source_registers_its_declaration() -> None:
     assert declarations()["chessendings"] is chessendings.declaration
     assert declarations()["chessreps"] is chessreps.declaration
     assert declarations()["chesstyle"] is chesstyle.declaration
+    assert declarations()["ignitechess"] is ignitechess.declaration
     assert declarations()["lichess"] is lichess.declaration
     assert declarations()["noctie"] is noctie.declaration
 
@@ -208,6 +210,7 @@ def test_the_root_app_mounts_the_registered_sources_in_order() -> None:
         "chessmind",
         "chessreps",
         "chesstyle",
+        "ignitechess",
         "lichess",
         "noctie",
         "zetachess",

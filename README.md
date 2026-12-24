@@ -12,6 +12,7 @@ Supported sources:
 - chessmind.ai opening courses, positional puzzles, and endgame training
 - chessreps.com opening courses
 - chesstyle.net curriculum, opening courses, and concepts
+- ignitechess.com endgame course and endgame drills
 - lichess.org learn, practice, studies, and opening pages
 - noctie.ai themes and opening books
 - zetachess.com library lessons, brilliant-move puzzles from masters' games,
@@ -63,6 +64,7 @@ uv run pgn-dl aimchess explore https://aimchess.com/explore/1
 uv run pgn-dl chessendings theory lucena-position
 uv run pgn-dl chessmind opening-courses alien-gambit
 uv run pgn-dl chesstyle curriculum knight-forks
+uv run pgn-dl ignitechess endgame-course opposition
 uv run pgn-dl lichess practice BJy6fEDf
 uv run pgn-dl lichess studies https://lichess.org/study/fE4k21MW
 uv run pgn-dl lichess openings https://lichess.org/opening/London_System
@@ -77,8 +79,9 @@ uv run pgn-dl zetachess traps "The Fried Liver Attack"
 ```
 
 A run downloads a whole course, study, or puzzle set, but only one item of a
-section such as Lichess Practice. To download more, run a command once per
-target. For example, every public study of the Lichess user thibault:
+section such as Lichess Practice or IgniteChess's Endgame Course. To download
+more, run a command once per target. For example, every public study of the
+Lichess user thibault:
 
 ```sh
 curl -s https://lichess.org/api/study/by/thibault | jq -r .id \
@@ -99,8 +102,8 @@ Options:
 Only chess.com and Lichess's opening pages need a browser for downloads (their
 pages are served only to one). chess.com's runs headless on the saved session.
 Lichess's opens a Chrome window, signed out, that stays open until the run
-ends. The other sources use a browser only for `login` (chesstyle.net needs
-none) and download over plain HTTPS.
+ends. The other sources use a browser only for `login` (chesstyle.net and
+ignitechess.com need none) and download over plain HTTPS.
 
 ## Output
 

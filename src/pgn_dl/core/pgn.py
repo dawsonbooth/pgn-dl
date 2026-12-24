@@ -46,7 +46,7 @@ _DEFAULT_HEADERS = {
 _BRACES = str.maketrans({"{": "(", "}": ")"})
 
 
-def _comment_text(text: str) -> str:
+def comment_text(text: str) -> str:
     """One comment's text, made safe to sit between PGN's own braces."""
     return text.translate(_BRACES)
 
@@ -128,7 +128,7 @@ def _with_drawings(text: str, node: MoveNode) -> str:
     """``text`` made comment-safe, followed by ``node``'s drawing commands."""
     parts: list[str] = []
     if text:
-        parts.append(_comment_text(text))
+        parts.append(comment_text(text))
     if node.arrows:
         parts.append(_arrows_pgn(node.arrows))
     if node.highlights:
@@ -158,7 +158,7 @@ def _attach_children(
         # First child is the mainline continuation; siblings are variations.
         pgn_child = pgn_parent.add_variation(move)
         if child.pre_comment:
-            pgn_child.starting_comment = _comment_text(child.pre_comment)
+            pgn_child.starting_comment = comment_text(child.pre_comment)
         comment = _with_drawings(child.post_comment, child)
         if comment:
             pgn_child.comment = comment
