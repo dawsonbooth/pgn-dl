@@ -9,6 +9,7 @@ Supported sources:
 - chessable.com courses
 - chess.com courses, opening courses, and lessons
 - chessendings.com theory, strategy, challenges, and guides
+- chessmind.ai opening courses, positional puzzles, and endgame training
 - chessreps.com opening courses
 - chesstyle.net curriculum, opening courses, and concepts
 - lichess.org learn, practice, studies, and opening pages
@@ -60,6 +61,7 @@ uv run pgn-dl chessable courses 25098
 uv run pgn-dl chessreps courses alapin-sicilian-repertoire-ilg8hms
 uv run pgn-dl aimchess explore https://aimchess.com/explore/1
 uv run pgn-dl chessendings theory lucena-position
+uv run pgn-dl chessmind opening-courses alien-gambit
 uv run pgn-dl chesstyle curriculum knight-forks
 uv run pgn-dl lichess practice BJy6fEDf
 uv run pgn-dl lichess studies https://lichess.org/study/fE4k21MW
@@ -74,9 +76,9 @@ uv run pgn-dl zetachess endgame lucena
 uv run pgn-dl zetachess traps "The Fried Liver Attack"
 ```
 
-A run downloads a whole course or study, but only one item of a section such
-as Lichess Practice. To download more, run a command once per target. For
-example, every public study of the Lichess user thibault:
+A run downloads a whole course, study, or puzzle set, but only one item of a
+section such as Lichess Practice. To download more, run a command once per
+target. For example, every public study of the Lichess user thibault:
 
 ```sh
 curl -s https://lichess.org/api/study/by/thibault | jq -r .id \

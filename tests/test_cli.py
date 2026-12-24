@@ -205,6 +205,7 @@ def test_the_root_app_mounts_the_registered_sources_in_order() -> None:
         "chessable",
         "chesscom",
         "chessendings",
+        "chessmind",
         "chessreps",
         "chesstyle",
         "lichess",
